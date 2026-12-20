@@ -90,6 +90,16 @@ target_sources(${MAIN_LIBRARY_NAME}
     PRIVATE
         src/Example.cpp
         src/internal/Detail.cpp
+        src/BazaDeDateSQLite.cpp
+        src/BonFiscal.cpp
+        src/CasaDeMarcat.cpp
+        src/Client.cpp
+        src/CosCumparaturi.cpp
+        src/Inventar.cpp
+        src/Lot.cpp
+        src/Medicament.cpp
+        src/Meniu.cpp
+        src/Utils.cpp
 )
 
 # NOTE: Add all defined targets (e.g. executables, libraries, etc. )
@@ -124,6 +134,7 @@ target_include_directories(${MAIN_LIBRARY_NAME} SYSTEM PRIVATE
 
 # Link libraries
 
+target_link_libraries(${MAIN_LIBRARY_NAME} PUBLIC sqlite3)
 target_link_libraries(${MAIN_EXECUTABLE_NAME} PRIVATE sqlite3 ${MAIN_LIBRARY_NAME})
 
 # target_link_directories(${MAIN_EXECUTABLE_NAME} PRIVATE ${<SomeLib>_BINARY_DIR}/lib)
