@@ -39,7 +39,6 @@ public:
 
     Medicament(double pret, const std::string& nume, TipMedicament tip,
                bool necesitaRetetaMedicala = true, double acoperireDeCnas = 0.0);
-
     Medicament(double pret, const std::string& nume, int tip,
                bool necesitaRetetaMedicala = true, double acoperireDeCnas = 0.0);
 
@@ -49,22 +48,10 @@ public:
     bool getNecesitaRetetaMedicala() const;
     double getAcoperireDeCnas() const;
 
-    /*void aplicaReducere(double reducere) {
-        if (reducere < 0.0 || reducere > 100.0) {
-            throw std::invalid_argument("Reducerea trebuie sa fie intre 0% si 100%!");
-        }
-        pret *= (1.0 - reducere / 100.0);
-    } momentan neutilizat*/
-
-    /*void aplicaAcoperireCnas() {
-        pret *= (1.0 - acoperireDeCnas / 100.0);
-    } momentan neutilizat*/
-
+    void aplicaReducere(double reducere);
+    void aplicaAcoperireCnas();
     double calculeazaPretFinal(bool esteAsiguratCnas, double reducereProcent = 0.0) const;
 
-    /*bool operator==(const Medicament& m) const {
-        return nume == m.nume && tip == m.tip;
-    } momentan neutilizat*/
-
+    bool operator==(const Medicament& m) const;
     friend std::ostream& operator<<(std::ostream& os, const Medicament& m);
 };

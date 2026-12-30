@@ -1,4 +1,5 @@
 #include "Utils.hpp"
+#include "Exceptii.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -6,7 +7,6 @@
 #include <iomanip>
 #include <iostream>
 #include <sstream>
-#include <stdexcept>
 
 std::chrono::year_month_day dataCurentaSistema() {
     return std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now());
@@ -21,22 +21,27 @@ std::string formatData(const std::chrono::year_month_day& d) {
     return oss.str();
 }
 
-// ISO 8601
 std::chrono::year_month_day parseData(const std::string& iso) {
     if (iso.size() != 10 || iso[4] != '-' || iso[7] != '-') {
-        throw std::invalid_argument("Format data invalid (asteptat YYYY-MM-DD): " + iso);
+        throw EroareValidareDate("Format data invalid (asteptat YYYY-MM-DD): " + iso);
     }
-    int an = std::stoi(iso.substr(0, 4));
-    unsigned luna = static_cast<unsigned>(std::stoi(iso.substr(5, 2)));
-    unsigned zi = static_cast<unsigned>(std::stoi(iso.substr(8, 2)));
-    std::chrono::year_month_day ymd{std::chrono::year{an} / std::chrono::month{luna} / std::chrono::day{zi}};
+    for (std::size_t i = 0; i < iso.size(); ++i) {
+        if (i == 4 || i == 7) continue;
+        if (!std::isdigit(static_cast<unsigned char>(iso[i]))) {
+            throw EroareValidareDate("Format data invalid (asteptat YYYY-MM-DD): " + iso);
+        }
+    }
+    const int an = std::stoi(iso.substr(0, 4));
+    const unsigned luna = static_cast<unsigned>(std::stoi(iso.substr(5, 2)));
+    const unsigned zi = static_cast<unsigned>(std::stoi(iso.substr(8, 2)));
+    const std::chrono::year_month_day ymd{
+        std::chrono::year{an} / std::chrono::month{luna} / std::chrono::day{zi}};
     if (!ymd.ok()) {
-        throw std::invalid_argument("Data calendaristica inexistenta: " + iso);
+        throw EroareValidareDate("Data calendaristica inexistenta: " + iso);
     }
     return ymd;
 }
 
-// skip la whitespaces
 std::string trim(const std::string& s) {
     std::size_t start = 0;
     while (start < s.size() && std::isspace(static_cast<unsigned char>(s[start]))) {
@@ -49,7 +54,6 @@ std::string trim(const std::string& s) {
     return s.substr(start, end - start);
 }
 
-// self explanatory
 std::string toUpper(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
         return static_cast<char>(std::toupper(c));
@@ -57,7 +61,19 @@ std::string toUpper(std::string s) {
     return s;
 }
 
-// self explanatory
+std::vector<std::string> imparteCampuri(const std::string& s, char sep) {
+    std::vector<std::string> rez;
+    std::stringstream ss(s);
+    std::string camp;
+    while (std::getline(ss, camp, sep)) {
+        rez.push_back(camp);
+    }
+    if (!s.empty() && s.back() == sep) {
+        rez.emplace_back();
+    }
+    return rez;
+}
+
 std::string citesteLinie(const std::string& prompt) {
     while (true) {
         std::cout << prompt;
@@ -67,19 +83,18 @@ std::string citesteLinie(const std::string& prompt) {
         }
         linie = trim(linie);
         if (linie.empty()) {
-            continue; // Ignora liniile goale din fisierele de input sau apasarile accidentale de Enter
+            continue;
         }
         return linie;
     }
 }
 
-// self explanatory
 int citesteInt(const std::string& prompt, int minVal, int maxVal) {
     while (true) {
-        std::string s = citesteLinie(prompt);
+        const std::string s = citesteLinie(prompt);
         try {
             std::size_t idx = 0;
-            int val = std::stoi(s, &idx);
+            const int val = std::stoi(s, &idx);
             if (idx != s.size() || val < minVal || val > maxVal) {
                 std::cout << "  [!] Introdu un numar intreg intre " << minVal << " si " << maxVal << ".\n";
                 continue;
@@ -93,10 +108,10 @@ int citesteInt(const std::string& prompt, int minVal, int maxVal) {
 
 double citesteDouble(const std::string& prompt, double minVal, double maxVal) {
     while (true) {
-        std::string s = citesteLinie(prompt);
+        const std::string s = citesteLinie(prompt);
         try {
             std::size_t idx = 0;
-            double val = std::stod(s, &idx);
+            const double val = std::stod(s, &idx);
             if (idx != s.size() || val < minVal || val > maxVal) {
                 std::cout << "  [!] Introdu un numar intre " << minVal << " si " << maxVal << ".\n";
                 continue;
@@ -110,7 +125,7 @@ double citesteDouble(const std::string& prompt, double minVal, double maxVal) {
 
 bool citesteBool(const std::string& prompt) {
     while (true) {
-        std::string s = toUpper(citesteLinie(prompt));
+        const std::string s = toUpper(citesteLinie(prompt));
         if (s == "1" || s == "DA" || s == "D" || s == "Y" || s == "YES" || s == "TRUE") return true;
         if (s == "0" || s == "NU" || s == "N" || s == "NO" || s == "FALSE") return false;
         std::cout << "  [!] Raspunde cu 1/0 sau DA/NU.\n";
@@ -119,7 +134,7 @@ bool citesteBool(const std::string& prompt) {
 
 std::chrono::year_month_day citesteData(const std::string& prompt) {
     while (true) {
-        std::string s = citesteLinie(prompt);
+        const std::string s = citesteLinie(prompt);
         try {
             return parseData(s);
         } catch (const std::exception& e) {

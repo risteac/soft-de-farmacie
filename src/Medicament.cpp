@@ -1,11 +1,11 @@
 #include "Medicament.hpp"
+#include "Exceptii.hpp"
 #include "Utils.hpp"
 
 #include <cmath>
 #include <cstddef>
 #include <iomanip>
 #include <iostream>
-#include <stdexcept>
 
 std::string tipMedicamentToString(TipMedicament tip) {
     switch (tip) {
@@ -32,22 +32,21 @@ std::string tipMedicamentToString(TipMedicament tip) {
 
 TipMedicament citesteTipMedicament(const std::string& prompt) {
     while (true) {
-        std::string s = toUpper(citesteLinie(prompt));
+        const std::string s = toUpper(citesteLinie(prompt));
         try {
             std::size_t idx = 0;
-            int cod = std::stoi(s, &idx);
+            const int cod = std::stoi(s, &idx);
             if (idx == s.size() &&
                 cod >= static_cast<int>(TipMedicament::COMPRIMATE) &&
                 cod <= static_cast<int>(TipMedicament::OVUL)) {
                 return static_cast<TipMedicament>(cod);
             }
         } catch (...) {
-            // Poate fi introdus sub forma de text (ex: "COMPRIMATE", "SIROP")
         }
 
         for (int i = static_cast<int>(TipMedicament::COMPRIMATE);
              i <= static_cast<int>(TipMedicament::OVUL); ++i) {
-            TipMedicament candidat = static_cast<TipMedicament>(i);
+            const TipMedicament candidat = static_cast<TipMedicament>(i);
             if (s == tipMedicamentToString(candidat)) {
                 return candidat;
             }
@@ -59,7 +58,7 @@ TipMedicament citesteTipMedicament(const std::string& prompt) {
 TipMedicament Medicament::verif(int n) {
     if (static_cast<int>(TipMedicament::COMPRIMATE) > n ||
         static_cast<int>(TipMedicament::OVUL) < n) {
-        throw std::out_of_range("Tip de medicament invalid!");
+        throw EroareValidareDate("Tip de medicament invalid!");
     }
     return static_cast<TipMedicament>(n);
 }
@@ -72,13 +71,13 @@ Medicament::Medicament(double pret, const std::string& nume, TipMedicament tip,
       necesitaRetetaMedicala(necesitaRetetaMedicala),
       acoperireDeCnas(acoperireDeCnas) {
     if (pret < 0.0) {
-        throw std::invalid_argument("Pretul nu poate fi o valoare negativa!");
+        throw EroareValidareDate("Pretul nu poate fi o valoare negativa!");
     }
     if (nume.empty()) {
-        throw std::invalid_argument("Numele medicamentului nu poate fi gol!");
+        throw EroareValidareDate("Numele medicamentului nu poate fi gol!");
     }
     if (acoperireDeCnas < 0.0 || acoperireDeCnas > 100.0) {
-        throw std::invalid_argument("Acoperirea CNAS trebuie sa fie intre 0% si 100%!");
+        throw EroareValidareDate("Acoperirea CNAS trebuie sa fie intre 0% si 100%!");
     }
 }
 
@@ -92,18 +91,28 @@ TipMedicament Medicament::getTipMedicament() const { return tip; }
 bool Medicament::getNecesitaRetetaMedicala() const { return necesitaRetetaMedicala; }
 double Medicament::getAcoperireDeCnas() const { return acoperireDeCnas; }
 
+void Medicament::aplicaReducere(double reducere) {
+    if (!(reducere >= 0.0 && reducere <= 100.0)) {
+        throw EroareValidareDate("Reducerea trebuie sa fie intre 0% si 100%!");
+    }
+    pret = std::round(pret * (1.0 - reducere / 100.0) * 100.0) / 100.0;
+}
+
+void Medicament::aplicaAcoperireCnas() {
+    pret *= (1.0 - acoperireDeCnas / 100.0);
+}
+
 double Medicament::calculeazaPretFinal(bool esteAsiguratCnas, double reducereProcent) const {
-    if (reducereProcent < 0.0 || reducereProcent > 100.0) {
-        throw std::invalid_argument("Reducerea trebuie sa fie intre 0% si 100%!");
-    }
-    double pretFinal = pret;
+    Medicament copie(*this);
     if (esteAsiguratCnas && acoperireDeCnas > 0.0) {
-        pretFinal *= (1.0 - acoperireDeCnas / 100.0);
+        copie.aplicaAcoperireCnas();
     }
-    if (reducereProcent > 0.0) {
-        pretFinal *= (1.0 - reducereProcent / 100.0);
-    }
-    return std::round(pretFinal * 100.0) / 100.0;
+    copie.aplicaReducere(reducereProcent);
+    return copie.pret;
+}
+
+bool Medicament::operator==(const Medicament& m) const {
+    return nume == m.nume && tip == m.tip;
 }
 
 std::ostream& operator<<(std::ostream& os, const Medicament& m) {

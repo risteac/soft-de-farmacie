@@ -34,6 +34,9 @@ public:
     void eliminaDinCos(const Medicament& med, int cantitate = 1);
     void golesteCos();
 
+    bool poateCumpara(const Medicament& med) const;
+    bool isiPermite(double suma) const;
+
     void plateste(double suma);
     void setAreRetetaValida(bool valoare);
     void adaugaBuget(double suma);
@@ -43,7 +46,6 @@ public:
     const std::string& getIdClient() const;
     const std::string& getNume() const;
     bool getEsteAsiguratCnas() const;
-    bool getAreRetetaValida() const;
     double getReducereFidelitate() const;
     double getBuget() const;
 

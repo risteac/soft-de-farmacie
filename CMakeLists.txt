@@ -100,6 +100,12 @@ target_sources(${MAIN_LIBRARY_NAME}
         src/Medicament.cpp
         src/Meniu.cpp
         src/Utils.cpp
+        src/Angajat.cpp
+        src/AsistentFarmacie.cpp
+        src/EchipaFarmacie.cpp
+        src/Exceptii.cpp
+        src/Farmacist.cpp
+        src/Logistian.cpp
 )
 
 # NOTE: Add all defined targets (e.g. executables, libraries, etc. )

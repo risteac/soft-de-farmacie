@@ -1,49 +1,48 @@
 #include "BazaDateSQLite.hpp"
-
-#include <stdexcept>
+#include "Exceptii.hpp"
 
 // ---- StatementSQLite ----
 
 StatementSQLite::StatementSQLite(sqlite3* db, const std::string& sql) {
-    if (sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr) /*baza de date, statement, max length, statement handle (out), unused (out)*/ != SQLITE_OK) {
-        throw std::runtime_error("Eroare prepare SQLite: " + std::string(sqlite3_errmsg(db)));
+    if (sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK) {
+        throw EroareBazaDate("Eroare prepare SQLite: " + std::string(sqlite3_errmsg(db)));
     }
 }
 
 StatementSQLite::~StatementSQLite() {
-    if (stmt) sqlite3_finalize(stmt); //daca distrugem, ne asiguram ca stergem si statementul
+    if (stmt) sqlite3_finalize(stmt);
 }
 
 void StatementSQLite::bindInt(int idx, int val) {
     if (sqlite3_bind_int(stmt, idx, val) != SQLITE_OK) {
-        throw std::runtime_error("Eroare bindInt SQLite!");
+        throw EroareBazaDate("Eroare bindInt SQLite!");
     }
 }
 
 void StatementSQLite::bindDouble(int idx, double val) {
     if (sqlite3_bind_double(stmt, idx, val) != SQLITE_OK) {
-        throw std::runtime_error("Eroare bindDouble SQLite!");
+        throw EroareBazaDate("Eroare bindDouble SQLite!");
     }
 }
 
 void StatementSQLite::bindText(int idx, const std::string& val) {
     if (sqlite3_bind_text(stmt, idx, val.c_str(), -1, SQLITE_TRANSIENT) != SQLITE_OK) {
-        throw std::runtime_error("Eroare bindText SQLite!");
+        throw EroareBazaDate("Eroare bindText SQLite!");
     }
 }
 
 int StatementSQLite::step() {
-    int rc = sqlite3_step(stmt);
+    const int rc = sqlite3_step(stmt);
     if (rc != SQLITE_ROW && rc != SQLITE_DONE) {
-        throw std::runtime_error("Eroare step SQLite: " +
-                                 std::string(sqlite3_errmsg(sqlite3_db_handle(stmt))));
+        throw EroareBazaDate("Eroare step SQLite: " +
+                             std::string(sqlite3_errmsg(sqlite3_db_handle(stmt))));
     }
     return rc;
 }
 
 void StatementSQLite::exec() {
     if (step() != SQLITE_DONE) {
-        throw std::runtime_error("Eroare executie statement SQLite!");
+        throw EroareBazaDate("Eroare executie statement SQLite!");
     }
 }
 
@@ -127,17 +126,25 @@ void BazaDateSQLite::initializeazaSchema() {
             subtotal REAL NOT NULL,
             FOREIGN KEY(numar_bon) REFERENCES bonuri_fiscale(numar_bon) ON DELETE CASCADE
         );
+
+        CREATE TABLE IF NOT EXISTS angajati (
+            id_angajat TEXT PRIMARY KEY,
+            rol TEXT NOT NULL,
+            nume TEXT NOT NULL,
+            salariu_baza REAL NOT NULL CHECK(salariu_baza > 0),
+            date_specifice TEXT NOT NULL
+        );
     )SQL");
 }
 
 BazaDateSQLite::BazaDateSQLite(const std::string& caleFisier) : caleFisier(caleFisier) {
     if (caleFisier.empty()) {
-        throw std::invalid_argument("Calea bazei de date nu poate fi goala!");
+        throw EroareValidareDate("Calea bazei de date nu poate fi goala!");
     }
     if (sqlite3_open(caleFisier.c_str(), &db) != SQLITE_OK) {
-        std::string err = db ? sqlite3_errmsg(db) : "eroare necunoscuta";
+        const std::string err = db ? sqlite3_errmsg(db) : "eroare necunoscuta";
         if (db) sqlite3_close(db);
-        throw std::runtime_error("Nu s-a putut deschide baza de date SQLite: " + err);
+        throw EroareBazaDate("Nu s-a putut deschide baza de date SQLite: " + err);
     }
     initializeazaSchema();
 }
@@ -154,9 +161,9 @@ const std::string& BazaDateSQLite::getCaleFisier() const { return caleFisier; }
 void BazaDateSQLite::executaSQL(const std::string& sql) {
     char* errMsg = nullptr;
     if (sqlite3_exec(db, sql.c_str(), nullptr, nullptr, &errMsg) != SQLITE_OK) {
-        std::string err = errMsg ? errMsg : "eroare SQL";
+        const std::string err = errMsg ? errMsg : "eroare SQL";
         sqlite3_free(errMsg);
-        throw std::runtime_error("Eroare SQLite exec: " + err);
+        throw EroareBazaDate("Eroare SQLite exec: " + err);
     }
 }
 
@@ -173,30 +180,49 @@ int BazaDateSQLite::randuriAfectate() const {
 }
 
 int BazaDateSQLite::asiguraMedicament(const Medicament& med) {
+    int idExistent = -1;
     {
-        auto st = pregateste(R"SQL(
-            INSERT INTO medicamente (nume, tip, pret, necesita_reteta, acoperire_cnas)
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(nume, tip) DO UPDATE SET
-                pret = excluded.pret,
-                necesita_reteta = excluded.necesita_reteta,
-                acoperire_cnas = excluded.acoperire_cnas;
-        )SQL");
-        st.bindText(1, med.getNume());
-        st.bindInt(2, static_cast<int>(med.getTipMedicament()));
-        st.bindDouble(3, med.getPret());
-        st.bindInt(4, med.getNecesitaRetetaMedicala() ? 1 : 0);
-        st.bindDouble(5, med.getAcoperireDeCnas());
-        st.exec();
+        auto sel = pregateste("SELECT id FROM medicamente WHERE nume = ? AND tip = ?;");
+        sel.bindText(1, med.getNume());
+        sel.bindInt(2, static_cast<int>(med.getTipMedicament()));
+        if (sel.step() == SQLITE_ROW) {
+            idExistent = sel.colInt(0);
+        }
     }
 
-    auto sel = pregateste("SELECT id FROM medicamente WHERE nume = ? AND tip = ?;");
-    sel.bindText(1, med.getNume());
-    sel.bindInt(2, static_cast<int>(med.getTipMedicament()));
-    if (sel.step() == SQLITE_ROW) {
-        return sel.colInt(0);
+    if (idExistent != -1) {
+        auto upd = pregateste(R"SQL(
+            UPDATE medicamente
+            SET pret = ?, necesita_reteta = ?, acoperire_cnas = ?
+            WHERE id = ?;
+        )SQL");
+        upd.bindDouble(1, med.getPret());
+        upd.bindInt(2, med.getNecesitaRetetaMedicala() ? 1 : 0);
+        upd.bindDouble(3, med.getAcoperireDeCnas());
+        upd.bindInt(4, idExistent);
+        upd.exec();
+        return idExistent;
     }
-    throw std::runtime_error("Nu s-a putut obtine ID-ul medicamentului din SQLite!");
+
+    auto ins = pregateste(R"SQL(
+        INSERT INTO medicamente (nume, tip, pret, necesita_reteta, acoperire_cnas)
+        VALUES (?, ?, ?, ?, ?);
+    )SQL");
+    ins.bindText(1, med.getNume());
+    ins.bindInt(2, static_cast<int>(med.getTipMedicament()));
+    ins.bindDouble(3, med.getPret());
+    ins.bindInt(4, med.getNecesitaRetetaMedicala() ? 1 : 0);
+    ins.bindDouble(5, med.getAcoperireDeCnas());
+    ins.exec();
+
+    return static_cast<int>(ultimulIdInserat());
+}
+
+Medicament BazaDateSQLite::aplicaReducereMedicament(int id, double procent) {
+    Medicament med = cautaMedicamentDupaId(id);
+    med.aplicaReducere(procent);
+    asiguraMedicament(med);
+    return med;
 }
 
 std::vector<MedicamentCatalog> BazaDateSQLite::getToateMedicamentele() const {
@@ -221,7 +247,7 @@ Medicament BazaDateSQLite::cautaMedicamentDupaId(int id) const {
         return Medicament(st.colDouble(0), st.colText(1), st.colInt(2),
                           st.colInt(3) != 0, st.colDouble(4));
     }
-    throw std::invalid_argument("Nu exista niciun medicament cu ID-ul " + std::to_string(id) + "!");
+    throw EroareValidareDate("Nu exista niciun medicament cu ID-ul " + std::to_string(id) + "!");
 }
 
 std::ostream& operator<<(std::ostream& os, const BazaDateSQLite& bd) {

@@ -15,10 +15,9 @@ public:
     StatementSQLite(sqlite3* db, const std::string& sql);
     ~StatementSQLite();
 
-    StatementSQLite(const StatementSQLite&) = delete; //asan imi forteaza mana
+    StatementSQLite(const StatementSQLite&) = delete;
     StatementSQLite& operator=(const StatementSQLite&) = delete;
 
-    // bind e super tare, fara sql injection
     void bindInt(int idx, int val);
     void bindDouble(int idx, double val);
     void bindText(int idx, const std::string& val);
@@ -49,10 +48,10 @@ public:
     explicit BazaDateSQLite(const std::string& caleFisier);
     ~BazaDateSQLite();
 
-    BazaDateSQLite(const BazaDateSQLite&) = delete; //asan, de ce ai vrea sa copiezi pointerul unei baze de date oricum???
+    BazaDateSQLite(const BazaDateSQLite&) = delete;
     BazaDateSQLite& operator=(const BazaDateSQLite&) = delete;
 
-    const std::string& getCaleFisier() const; //self-explanatory
+    const std::string& getCaleFisier() const;
 
     void executaSQL(const std::string& sql);
     StatementSQLite pregateste(const std::string& sql) const;
@@ -61,6 +60,7 @@ public:
     int randuriAfectate() const;
 
     int asiguraMedicament(const Medicament& med);
+    Medicament aplicaReducereMedicament(int id, double procent);
     std::vector<MedicamentCatalog> getToateMedicamentele() const;
     Medicament cautaMedicamentDupaId(int id) const;
 
@@ -77,6 +77,6 @@ public:
     void commit();
     ~TranzactieSQLite();
 
-    TranzactieSQLite(const TranzactieSQLite&) = delete; //e stare temporara, de ce ai vrea sa copiezi asa ceva??
+    TranzactieSQLite(const TranzactieSQLite&) = delete;
     TranzactieSQLite& operator=(const TranzactieSQLite&) = delete;
 };

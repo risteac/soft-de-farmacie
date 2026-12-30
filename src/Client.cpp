@@ -1,8 +1,8 @@
 #include "Client.hpp"
+#include "Exceptii.hpp"
 
 #include <algorithm>
 #include <iomanip>
-#include <stdexcept>
 #include <utility>
 
 Client::Client(BazaDateSQLite& db, std::string idClient, std::string nume,
@@ -45,13 +45,13 @@ Client::Client(BazaDateSQLite& db, const std::string& idClient, const std::strin
       reducereFidelitate(reducereFidelitate),
       buget(buget) {
     if (idClient.empty() || nume.empty()) {
-        throw std::invalid_argument("ID-ul si numele clientului nu pot fi goale!");
+        throw EroareValidareDate("ID-ul si numele clientului nu pot fi goale!");
     }
     if (buget < 0.0) {
-        throw std::invalid_argument("Bugetul clientului nu poate fi negativ!");
+        throw EroareValidareDate("Bugetul clientului nu poate fi negativ!");
     }
     if (reducereFidelitate < 0.0 || reducereFidelitate > 100.0) {
-        throw std::invalid_argument("Reducerea de fidelitate trebuie sa fie intre 0% si 100%!");
+        throw EroareValidareDate("Reducerea de fidelitate trebuie sa fie intre 0% si 100%!");
     }
     salveazaInDB();
 }
@@ -66,7 +66,7 @@ Client Client::incarcaDinDB(BazaDateSQLite& db, const std::string& idClient) {
                       st.colInt(2) != 0, st.colInt(3) != 0,
                       st.colDouble(4), st.colDouble(5));
     }
-    throw std::invalid_argument("Nu exista niciun client cu ID-ul '" + idClient + "' in baza de date!");
+    throw EroareValidareDate("Nu exista niciun client cu ID-ul '" + idClient + "' in baza de date!");
 }
 
 std::vector<Client> Client::getTotiClientii(BazaDateSQLite& db) {
@@ -84,9 +84,9 @@ std::vector<Client> Client::getTotiClientii(BazaDateSQLite& db) {
 
 void Client::adaugaInCos(const Medicament& med, int cantitate) {
     if (cantitate <= 0) {
-        throw std::invalid_argument("Cantitatea adaugata in cos trebuie sa fie pozitiva!");
+        throw EroareValidareDate("Cantitatea adaugata in cos trebuie sa fie pozitiva!");
     }
-    int medId = db.asiguraMedicament(med);
+    const int medId = db.asiguraMedicament(med);
     auto st = db.pregateste(R"SQL(
         INSERT INTO cos_cumparaturi (client_id, medicament_id, cantitate)
         VALUES (?, ?, ?)
@@ -101,7 +101,7 @@ void Client::adaugaInCos(const Medicament& med, int cantitate) {
 
 void Client::eliminaDinCos(const Medicament& med, int cantitate) {
     if (cantitate <= 0) {
-        throw std::invalid_argument("Cantitatea eliminata trebuie sa fie pozitiva!");
+        throw EroareValidareDate("Cantitatea eliminata trebuie sa fie pozitiva!");
     }
     auto sel = db.pregateste(R"SQL(
         SELECT c.medicament_id, c.cantitate
@@ -114,8 +114,8 @@ void Client::eliminaDinCos(const Medicament& med, int cantitate) {
     sel.bindInt(3, static_cast<int>(med.getTipMedicament()));
 
     if (sel.step() == SQLITE_ROW) {
-        int medId = sel.colInt(0);
-        int cantActuala = sel.colInt(1);
+        const int medId = sel.colInt(0);
+        const int cantActuala = sel.colInt(1);
         if (cantitate >= cantActuala) {
             auto del = db.pregateste("DELETE FROM cos_cumparaturi WHERE client_id = ? AND medicament_id = ?;");
             del.bindText(1, idClient);
@@ -138,12 +138,20 @@ void Client::golesteCos() {
     st.exec();
 }
 
+bool Client::poateCumpara(const Medicament& med) const {
+    return !med.getNecesitaRetetaMedicala() || areRetetaValida;
+}
+
+bool Client::isiPermite(double suma) const {
+    return suma <= buget + 1e-9;
+}
+
 void Client::plateste(double suma) {
     if (suma < 0.0) {
-        throw std::invalid_argument("Suma de plata nu poate fi negativa!");
+        throw EroareValidareDate("Suma de plata nu poate fi negativa!");
     }
-    if (suma > buget + 1e-9) {
-        throw std::runtime_error("Fonduri insuficiente pentru clientul " + nume + "!");
+    if (!isiPermite(suma)) {
+        throw EroareValidareDate("Fonduri insuficiente pentru clientul " + nume + "!");
     }
     buget = std::max(0.0, buget - suma);
     auto st = db.pregateste("UPDATE clienti SET buget = ? WHERE id_client = ?;");
@@ -185,12 +193,11 @@ CosCumparaturi Client::getCos() const {
 const std::string& Client::getIdClient() const { return idClient; }
 const std::string& Client::getNume() const { return nume; }
 bool Client::getEsteAsiguratCnas() const { return esteAsiguratCnas; }
-bool Client::getAreRetetaValida() const { return areRetetaValida; }
 double Client::getReducereFidelitate() const { return reducereFidelitate; }
 double Client::getBuget() const { return buget; }
 
 std::ostream& operator<<(std::ostream& os, const Client& c) {
-    CosCumparaturi cosActual = c.getCos();
+    const CosCumparaturi cosActual = c.getCos();
     os << "Client: " << c.nume << " (ID: " << c.idClient << ")"
        << " | CNAS: " << (c.esteAsiguratCnas ? "Da" : "Nu")
        << " | Reteta: " << (c.areRetetaValida ? "Da" : "Nu")
@@ -198,8 +205,11 @@ std::ostream& operator<<(std::ostream& os, const Client& c) {
        << " | Buget: " << std::fixed << std::setprecision(2) << c.buget << " RON\n"
        << "Continut cos:\n" << cosActual;
     if (!cosActual.esteGol()) {
-        os << "  -> Total estimat cu reduceri/CNAS: " << std::fixed << std::setprecision(2)
-           << cosActual.calculeazaTotalFinal(c.esteAsiguratCnas, c.reducereFidelitate) << " RON";
+        const double brut = cosActual.calculeazaTotalBrut();
+        const double final = cosActual.calculeazaTotalFinal(c.esteAsiguratCnas, c.reducereFidelitate);
+        os << "  -> Brut: " << std::fixed << std::setprecision(2) << brut
+           << " RON | Total cu reduceri/CNAS: " << final
+           << " RON (economie: " << std::max(0.0, brut - final) << " RON)";
     }
     return os;
 }

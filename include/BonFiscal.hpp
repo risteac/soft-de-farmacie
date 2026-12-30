@@ -34,19 +34,14 @@ public:
     BonFiscal(int numarBon, const std::string& numeClient, std::chrono::year_month_day dataEmitere,
               const std::vector<LinieBon>& listaLinii, double totalBrut, double totalDePlata);
 
-    // copy
     BonFiscal(const BonFiscal& other);
-
-    // copy assignment
     BonFiscal& operator=(const BonFiscal& other);
-
-    // destructor
     ~BonFiscal();
 
     int getNumarBon() const;
-    /*const std::string& getNumeClient() const { return numeClient; } momentan neutilizata*/
+    const std::string& getNumeClient() const;
     std::size_t getNumarLinii() const;
-    /*double getTotalDePlata() const { return totalDePlata; } momentan neutilizata*/
+    double getTotalDePlata() const;
 
     friend std::ostream& operator<<(std::ostream& os, const BonFiscal& b);
 };

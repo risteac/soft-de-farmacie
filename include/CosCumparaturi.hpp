@@ -12,7 +12,6 @@ struct ItemCos {
     friend std::ostream& operator<<(std::ostream& os, const ItemCos& item);
 };
 
-// TODO: are sens o implementare cu sqlite3 a cosului de cumparaturi? sau e overkill? e mai mult helper.
 class CosCumparaturi {
 private:
     std::vector<ItemCos> produse;
@@ -22,14 +21,11 @@ public:
     explicit CosCumparaturi(std::vector<ItemCos> produse);
 
     bool esteGol() const;
+    bool contineMedicament(const Medicament& med) const;
+    bool areProduseCuReteta() const;
     const std::vector<ItemCos>& getProduse() const;
 
-    /*double calculeazaTotalBrut() const {
-        double total = 0.0;
-        for (const auto& item : produse) total += item.medicament.getPret() * item.cantitate;
-        return total;
-    } momentan neutilizat */
-
+    double calculeazaTotalBrut() const;
     double calculeazaTotalFinal(bool esteAsiguratCnas, double reducereFidelitate = 0.0) const;
 
     friend std::ostream& operator<<(std::ostream& os, const CosCumparaturi& cos);

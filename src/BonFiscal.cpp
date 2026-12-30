@@ -47,9 +47,7 @@ BonFiscal::BonFiscal(const BonFiscal& other)
 }
 
 BonFiscal& BonFiscal::operator=(const BonFiscal& other) {
-    if (this == &other) {
-        return *this;
-    }
+    if (this == &other) return *this;
 
     LinieBon* liniiNoi = nullptr;
     if (other.numarLinii > 0) {
@@ -68,7 +66,6 @@ BonFiscal& BonFiscal::operator=(const BonFiscal& other) {
     totalBrut = other.totalBrut;
     totalEconomisit = other.totalEconomisit;
     totalDePlata = other.totalDePlata;
-
     return *this;
 }
 
@@ -78,7 +75,9 @@ BonFiscal::~BonFiscal() {
 }
 
 int BonFiscal::getNumarBon() const { return numarBon; }
+const std::string& BonFiscal::getNumeClient() const { return numeClient; }
 std::size_t BonFiscal::getNumarLinii() const { return numarLinii; }
+double BonFiscal::getTotalDePlata() const { return totalDePlata; }
 
 std::ostream& operator<<(std::ostream& os, const BonFiscal& b) {
     os << "================ BON FISCAL #" << b.numarBon << " ================\n"

@@ -30,6 +30,12 @@ void afiseazaMeniuPrincipal() {
               << " 11. Proceseaza vanzare la casa de marcat (Checkout)\n"
               << " 12. Afiseaza raportul casei de marcat\n"
               << " 13. Afiseaza catalogul de medicamente\n"
+              << " 14. Aplica reducere promotionala unui medicament\n"
+              << " 15. Adauga angajat nou (echipa)\n"
+              << " 16. Autentifica angajat activ\n"
+              << " 17. Afiseaza echipa, fond salarii si raport specializat\n"
+              << " 18. Inregistreaza activitate angajat (reteta/tura/lot/...)\n"
+              << " 19. Deconecteaza angajatul activ\n"
               << "  0. Iesire\n"
               << "------------------------------------------------------\n";
 }

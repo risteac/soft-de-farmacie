@@ -1,32 +1,35 @@
 #include "CasaDeMarcat.hpp"
 #include "CosCumparaturi.hpp"
+#include "Exceptii.hpp"
 #include "Utils.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <sstream>
-#include <stdexcept>
 #include <vector>
 
 CasaDeMarcat::CasaDeMarcat(BazaDateSQLite& db, const std::string& numeFarmacie)
     : db(db), numeFarmacie(numeFarmacie) {
     if (numeFarmacie.empty()) {
-        throw std::invalid_argument("Numele farmaciei nu poate fi gol!");
+        throw EroareValidareDate("Numele farmaciei nu poate fi gol!");
     }
 }
 
-BonFiscal CasaDeMarcat::proceseazaVanzare(Client& client, Inventar& inventar) {
+BonFiscal CasaDeMarcat::proceseazaVanzare(Client& client, Inventar& inventar, EchipaFarmacie& echipa) {
     TranzactieSQLite tranzactie(db);
 
-    CosCumparaturi cos = client.getCos();
+    const CosCumparaturi cos = client.getCos();
     if (cos.esteGol()) {
-        throw std::logic_error("Vanzare respinsa: cosul clientului " + client.getNume() + " este gol!");
+        throw EroareValidareDate("Vanzare respinsa: cosul clientului " + client.getNume() + " este gol!");
     }
 
+    const bool contineReteta = cos.areProduseCuReteta();
+    echipa.verificaPermisiuneVanzare(contineReteta);
+
     for (const auto& item : cos.getProduse()) {
-        if (item.medicament.getNecesitaRetetaMedicala() && !client.getAreRetetaValida()) {
-            throw std::runtime_error(
+        if (!client.poateCumpara(item.medicament)) {
+            throw EroareAutorizare(
                 "Vanzare respinsa: medicamentul '" + item.medicament.getNume() +
                 "' necesita reteta medicala, iar clientul " + client.getNume() + " nu are reteta!");
         }
@@ -34,8 +37,8 @@ BonFiscal CasaDeMarcat::proceseazaVanzare(Client& client, Inventar& inventar) {
 
     for (const auto& item : cos.getProduse()) {
         if (!inventar.areStocDisponibil(item.medicament, item.cantitate)) {
-            int disponibil = inventar.getStocDisponibil(item.medicament);
-            throw std::runtime_error(
+            const int disponibil = inventar.getStocDisponibil(item.medicament);
+            throw EroareStoc(
                 "Vanzare respinsa: stoc insuficient pentru '" + item.medicament.getNume() +
                 "' (cerut: " + std::to_string(item.cantitate) +
                 ", disponibil: " + std::to_string(disponibil) + ")!");
@@ -43,16 +46,14 @@ BonFiscal CasaDeMarcat::proceseazaVanzare(Client& client, Inventar& inventar) {
     }
 
     std::vector<LinieBon> linii;
-    double totalBrut = 0.0;
+    const double totalBrut = cos.calculeazaTotalBrut();
     double totalDePlata = 0.0;
 
     for (const auto& item : cos.getProduse()) {
-        double pretCatalog = item.medicament.getPret();
-        double pretFinal = item.medicament.calculeazaPretFinal(
+        const double pretCatalog = item.medicament.getPret();
+        const double pretFinal = item.medicament.calculeazaPretFinal(
             client.getEsteAsiguratCnas(), client.getReducereFidelitate());
-        double subtotal = std::round(pretFinal * item.cantitate * 100.0) / 100.0;
-
-        totalBrut += std::round(pretCatalog * item.cantitate * 100.0) / 100.0;
+        const double subtotal = std::round(pretFinal * item.cantitate * 100.0) / 100.0;
         totalDePlata += subtotal;
 
         linii.push_back(LinieBon{
@@ -66,12 +67,12 @@ BonFiscal CasaDeMarcat::proceseazaVanzare(Client& client, Inventar& inventar) {
     }
     totalDePlata = std::round(totalDePlata * 100.0) / 100.0;
 
-    if (client.getBuget() < totalDePlata) {
+    if (!client.isiPermite(totalDePlata)) {
         std::ostringstream oss;
         oss << "Vanzare respinsa: buget insuficient pentru " << client.getNume()
             << " (necesar: " << std::fixed << std::setprecision(2) << totalDePlata
             << " RON, disponibil: " << client.getBuget() << " RON)!";
-        throw std::runtime_error(oss.str());
+        throw EroareValidareDate(oss.str());
     }
 
     for (const auto& item : cos.getProduse()) {
@@ -82,8 +83,8 @@ BonFiscal CasaDeMarcat::proceseazaVanzare(Client& client, Inventar& inventar) {
     client.plateste(totalDePlata);
     client.golesteCos();
 
-    auto azi = dataCurentaSistema();
-    double totalEconomisit = std::max(0.0, totalBrut - totalDePlata);
+    const auto azi = dataCurentaSistema();
+    const double totalEconomisit = std::max(0.0, totalBrut - totalDePlata);
 
     {
         auto insBon = db.pregateste(R"SQL(
@@ -100,7 +101,7 @@ BonFiscal CasaDeMarcat::proceseazaVanzare(Client& client, Inventar& inventar) {
         insBon.exec();
     }
 
-    int numarBonGenerat = static_cast<int>(db.ultimulIdInserat());
+    const int numarBonGenerat = static_cast<int>(db.ultimulIdInserat());
 
     for (const auto& l : linii) {
         auto insLinie = db.pregateste(R"SQL(
@@ -116,6 +117,11 @@ BonFiscal CasaDeMarcat::proceseazaVanzare(Client& client, Inventar& inventar) {
         insLinie.bindDouble(6, l.pretUnitarFinal);
         insLinie.bindDouble(7, l.subtotal);
         insLinie.exec();
+    }
+
+
+    if (contineReteta) {
+        echipa.inregistreazaRetetaLaAngajatActiv();
     }
 
     tranzactie.commit();
